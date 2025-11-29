@@ -3,55 +3,171 @@
 <head>
     <title>Prediction Result</title>
     <style>
-        body { font-family: Arial, sans-serif; margin: 20px; }
-        #chat-container { width: 350px; border: 1px solid #ccc; padding: 10px; border-radius: 8px; margin-top: 20px; }
-        #chat-box { height: 250px; overflow-y: auto; margin-bottom: 10px; background: #f9f9f9; padding: 5px; border-radius: 5px; }
-        input[type="text"] { width: 70%; padding: 5px; }
-        button { padding: 5px 10px; }
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #e6f7ff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding-top: 40px;
+        }
+
+        .result-container {
+            background: white;
+            width: 520px;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0px 0px 18px rgba(0, 0, 0, 0.15);
+            text-align: center;
+        }
+
+        h2 { color: #006699; }
+        h3 { color: #004466; }
+
+        .uploaded-img {
+            width: 100%;
+            border-radius: 10px;
+            margin-top: 10px;
+            border: 1px solid #bdd7e0;
+        }
+
+        /* Chatbot UI */
+        #chat-container {
+            margin-top: 25px;
+            background: #f0fbff;
+            border: 1px solid #b3dced;
+            border-radius: 10px;
+            padding: 15px;
+            width: 100%;
+        }
+
+        #chat-box {
+            height: 230px;
+            overflow-y: auto;
+            background: #ffffff;
+            border: 1px solid #b3dced;
+            border-radius: 8px;
+            padding: 10px;
+            margin-bottom: 12px;
+        }
+
+        .message-user {
+            background: #d9f7ff;
+            padding: 6px 10px;
+            margin: 6px;
+            border-radius: 6px;
+            text-align: right;
+        }
+
+        .message-bot {
+            background: #e8ffe8;
+            padding: 6px 10px;
+            margin: 6px;
+            border-radius: 6px;
+            text-align: left;
+        }
+
+        #user-input {
+            width: 73%;
+            padding: 8px;
+            border-radius: 6px;
+            border: 1px solid #7aaec4;
+        }
+
+        button {
+            padding: 9px 15px;
+            background-color: #008CBA;
+            border: none;
+            color: white;
+            font-size: 15px;
+            cursor: pointer;
+            border-radius: 6px;
+        }
+
+        button:hover {
+            background-color: #0077a3;
+        }
+
+        .back-btn {
+            margin-top: 20px;
+            display: inline-block;
+            padding: 10px 20px;
+            background-color: #009973;
+            color: white;
+            border-radius: 6px;
+            text-decoration: none;
+            font-size: 16px;
+        }
+
+        .back-btn:hover {
+            background-color: #007d5e;
+        }
     </style>
 </head>
+
 <body>
-    <h2>Varicose Vein Prediction Result</h2>
 
-    <h3>Prediction: {{ result }}</h3>
-    <h3>Probability: {{ probability }}%</h3>
+    <div class="result-container">
+        <h2>Varicose Vein Analysis Result</h2>
 
-    <!-- Chatbot Section -->
-    <div id="chat-container">
-        <h3>💬 Health Chatbot</h3>
-        <div id="chat-box"></div>
-        <input type="text" id="user-input" placeholder="Ask about your condition..." autofocus>
-        <button onclick="sendMessage()">Send</button>
+        <!-- FORM PREDICTION -->
+        {% if result and probability %}
+            <h3>Prediction Result:</h3>
+            <p><strong>{{ result }}</strong></p>
+            <p>Model Confidence: <strong>{{ probability }}%</strong></p>
+        {% endif %}
+
+        <!-- IMAGE ANALYSIS -->
+        {% if image_result %}
+            <h3>Image Analysis Result:</h3>
+            <img src="{{ image_path }}" class="uploaded-img">
+            <h3>Estimated Severity: <strong>{{ image_result }}%</strong></h3>
+            <h3>Interpretation: <strong>{{ image_text }}</strong></h3>
+        {% endif %}
+
+        <!-- Chatbot -->
+        <div id="chat-container">
+            <h3>💬 Health Assistant</h3>
+            <div id="chat-box"></div>
+
+            <input type="text" id="user-input" placeholder="Ask about treatment, care etc...">
+            <button onclick="sendMessage()">Send</button>
+        </div>
+
+        <a href="/" class="back-btn">🔙 Back to Home</a>
     </div>
 
     <script>
-    function sendMessage() {
-        let userInput = document.getElementById("user-input").value;
-        let chatBox = document.getElementById("chat-box");
+        function sendMessage() {
+            let userInput = document.getElementById("user-input").value.trim();
+            let chatBox = document.getElementById("chat-box");
+            if (!userInput) return;
 
-        if (!userInput.trim()) return;
+            // Display user message
+            let userDiv = document.createElement("div");
+            userDiv.className = "message-user";
+            userDiv.textContent = userInput;
+            chatBox.appendChild(userDiv);
 
-        // User message
-        let userDiv = document.createElement("div");
-        userDiv.textContent = "You: " + userInput;
-        chatBox.appendChild(userDiv);
+            // Send to backend
+            fetch("/chatbot", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({ message: userInput })
+            })
+            .then(res => res.json())
+            .then(data => {
+                let botDiv = document.createElement("div");
+                botDiv.className = "message-bot";
+                botDiv.textContent = data.reply;
+                chatBox.appendChild(botDiv);
+                chatBox.scrollTop = chatBox.scrollHeight;
+            });
 
-        // Send to chatbot
-        fetch("/chatbot", {
-            method: "POST",
-            headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({message: userInput})
-        })
-        .then(res => res.json())
-        .then(data => {
-            let botDiv = document.createElement("div");
-            botDiv.textContent = "Bot: " + data.reply;
-            chatBox.appendChild(botDiv);
-            chatBox.scrollTop = chatBox.scrollHeight;
-        });
-
-        document.getElementById("user-input").value = "";
-    }
+            document.getElementById("user-input").value = "";
+        }
     </script>
+
 </body>
 </html>

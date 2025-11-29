@@ -2,70 +2,181 @@
 <html>
 <head>
     <title>Varicose Vein Prediction</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #e6f7ff;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 30px;
+            margin: 0;
+        }
+
+        .container {
+            background: white;
+            padding: 35px;
+            border-radius: 12px;
+            box-shadow: 0px 0px 18px rgba(0, 0, 0, 0.15);
+            width: 420px;
+        }
+
+        h2 {
+            text-align: center;
+            color: #006699;
+        }
+
+        label {
+            font-weight: bold;
+            color: #004466;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 8px;
+            margin-top: 5px;
+            margin-bottom: 15px;
+            border: 1px solid #7aaec4;
+            border-radius: 6px;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            background-color: #008CBA;
+            border: none;
+            color: white;
+            font-size: 16px;
+            cursor: pointer;
+            border-radius: 6px;
+            margin-top: 10px;
+        }
+
+        button:hover {
+            background-color: #0077a3;
+        }
+
+        #preview {
+            width: 100%;
+            margin-top: 10px;
+            display: none;
+            border-radius: 10px;
+            border: 1px solid #c3dfe8;
+            padding: 5px;
+        }
+
+        hr {
+            margin: 25px 0;
+            border: 1px solid #bcd9e6;
+        }
+    </style>
+
+    <script>
+        function togglePregnancy() {
+            var sex = document.getElementById("sex").value;
+            var pregnancyDiv = document.getElementById("pregnancy_section");
+            pregnancyDiv.style.display = (sex === "F") ? "block" : "none";
+        }
+
+        function previewImage(event) {
+            const file = event.target.files[0];
+            const preview = document.getElementById("preview");
+
+            if (file) {
+                preview.src = URL.createObjectURL(file);
+                preview.style.display = "block";
+            }
+        }
+
+        window.onload = togglePregnancy;
+    </script>
+
 </head>
+
 <body>
-    <h2>Varicose Vein Prediction Form</h2>
-    <form action="/predict" method="post">
-        <label>Age:</label>
-        <input type="number" name="age" required><br><br>
+    <div class="container">
 
-        <label>BMI:</label>
-        <input type="number" step="0.1" name="bmi" required><br><br>
+        <h2>Varicose Vein Health Assessment</h2>
 
-        <label>Standing Hours per Day:</label>
-        <input type="number" name="standing_hours" required><br><br>
+        <!-- FORM 1: Medical Form Prediction -->
+        <form action="/predict" method="post">
 
-        <label>Symptom Severity:</label>
-        <select name="symptom_severity" required>
-            <option value="1">1 - Mild</option>
-            <option value="2">2 - Low</option>
-            <option value="3">3 - Moderate</option>
-            <option value="4">4 - High</option>
-            <option value="5">5 - Severe</option>
-        </select><br><br>
+            <label>Age:</label>
+            <input type="number" name="age" required>
 
-        <label>CEAP Class:</label>
-        <select name="ceap" required>
-            <option value="C0">C0</option>
-            <option value="C1">C1</option>
-            <option value="C2">C2</option>
-            <option value="C3">C3</option>
-            <option value="C4">C4</option>
-            <option value="C5">C5</option>
-            <option value="C6">C6</option>
-        </select><br><br>
+            <label>BMI:</label>
+            <input type="number" step="0.1" name="bmi" required>
 
-        <label>Sex:</label>
-        <select name="sex" required>
-            <option value="M">Male</option>
-            <option value="F">Female</option>
-        </select><br><br>
+            <label>Standing Hours per Day:</label>
+            <input type="number" name="standing_hours" required>
 
-        <label>Pregnancy History:</label>
-        <select name="pregnancy_history" required>
-            <option value="Yes">Yes</option>
-            <option value="No">No</option>
-        </select><br><br>
+            <label>Symptom Severity:</label>
+            <select name="symptom_severity" required>
+                <option value="1">1 - Mild</option>
+                <option value="2">2 - Low</option>
+                <option value="3">3 - Moderate</option>
+                <option value="4">4 - High</option>
+                <option value="5">5 - Severe</option>
+            </select>
 
-        <label>Family History:</label>
-        <select name="family_history" required>
-            <option value="Yes">Yes</option>
-            <option value="No">No</option>
-        </select><br><br>
+            <label>CEAP Class:</label>
+            <select name="ceap" required>
+                <option value="C0">C0</option>
+                <option value="C1">C1</option>
+                <option value="C2">C2</option>
+                <option value="C3">C3</option>
+                <option value="C4">C4</option>
+                <option value="C5">C5</option>
+                <option value="C6">C6</option>
+            </select>
 
-        <label>Smoking:</label>
-        <select name="smoking" required>
-            <option value="Yes">Yes</option>
-            <option value="No">No</option>
-        </select><br><br>
+            <label>Sex:</label>
+            <select name="sex" id="sex" required onchange="togglePregnancy()">
+                <option value="M">Male</option>
+                <option value="F">Female</option>
+            </select>
 
-        <label>Ultrasound Reflux:</label>
-        <select name="ultrasound_reflux" required>
-            <option value="Yes">Yes</option>
-            <option value="No">No</option>
-        </select><br><br>
+            <div id="pregnancy_section" style="display:none;">
+                <label>Pregnancy History:</label>
+                <select name="pregnancy_history">
+                    <option value="Yes">Yes</option>
+                    <option value="No">No</option>
+                </select>
+            </div>
 
-        <button type="submit">Predict</button>
-    </form>
+            <label>Family History:</label>
+            <select name="family_history" required>
+                <option value="Yes">Yes</option>
+                <option value="No">No</option>
+            </select>
+
+            <label>Smoking:</label>
+            <select name="smoking" required>
+                <option value="Yes">Yes</option>
+                <option value="No">No</option>
+            </select>
+
+            <label>Ultrasound Reflux:</label>
+            <select name="ultrasound_reflux" required>
+                <option value="Yes">Yes</option>
+                <option value="No">No</option>
+            </select>
+
+            <button type="submit">Predict Based on Form</button>
+        </form>
+
+        <hr>
+
+        <!-- FORM 2: IMAGE UPLOAD ANALYSIS -->
+        <form action="/predict-image" method="POST" enctype="multipart/form-data">
+            <label>Upload Calf Image:</label>
+            <input type="file" name="calf_image" accept="image/*" onchange="previewImage(event)" required>
+
+            <img id="preview">
+
+            <button type="submit">Analyze Image</button>
+        </form>
+    </div>
 </body>
 </html>
