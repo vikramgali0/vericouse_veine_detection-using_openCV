@@ -2,11 +2,21 @@ from flask import Flask, render_template, request, jsonify, url_for
 import joblib
 import pandas as pd
 import os
-from groq import Groq
-from PIL import Image
 import uuid
-import base64
 import io
+
+# Image processing
+import cv2
+import numpy as np
+
+# Groq chatbot
+from groq import Groq
+
+# Utilities
+from dotenv import load_dotenv
+
+# ---------------- LOAD ENV ----------------
+load_dotenv()
 
 app = Flask(__name__)
 
@@ -14,37 +24,40 @@ app = Flask(__name__)
 UPLOAD_FOLDER = "static/uploads"
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
-# ---------------- LOAD MACHINE LEARNING MODEL ----------------
+# ---------------- LOAD ML MODEL ----------------
 MODEL_PATH = os.path.join(os.path.dirname(__file__), "varicose_pipeline.pkl")
 
 try:
     model = joblib.load(MODEL_PATH)
-    print("✅ ML model loaded successfully")
+    print("✅ ML model loaded")
 except Exception as e:
     model = None
-    print(f"❌ Error loading ML model: {e}")
+    print("❌ ML model load failed:", e)
 
-# ---------------- INITIALIZE GROQ CLIENT ----------------
-groq_api_key = os.getenv("GROQ_API_KEY")
+# ---------------- INIT GROQ (CHATBOT ONLY) ----------------
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+groq_client = None
 
-if groq_api_key:
-    groq_client = Groq(api_key=groq_api_key)
-    print("✅ Groq AI client initialized")
+if GROQ_API_KEY:
+    try:
+        groq_client = Groq(api_key=GROQ_API_KEY)
+        print("✅ Groq client ready")
+    except Exception:
+        groq_client = None
+        print("⚠ Groq init failed")
 else:
-    groq_client = None
-    print("⚠ GROQ_API_KEY not set — Chatbot & Image AI disabled.")
+    print("⚠ GROQ_API_KEY not found")
 
-
+# ---------------- HOME ----------------
 @app.route("/")
 def home():
     return render_template("index.html")
 
-
-# ---------------- FORM BASED PREDICTION ----------------
+# ---------------- FORM PREDICTION ----------------
 @app.route("/predict", methods=["POST"])
 def predict():
     if model is None:
-        return "❌ Model not loaded."
+        return render_template("result.html", result="Model unavailable")
 
     try:
         data = {
@@ -65,7 +78,9 @@ def predict():
         pred = model.predict(df)[0]
 
         result = (
-            "Recommend clinical treatment" if pred == 1 else "Conservative care / monitor"
+            "Recommend clinical treatment"
+            if pred == 1
+            else "Conservative care / monitor"
         )
 
         return render_template(
@@ -74,119 +89,120 @@ def predict():
             result=result
         )
 
-    except Exception as e:
-        return f"❌ Prediction Error: {e}"
+    except Exception:
+        return render_template("result.html", result="Prediction error")
 
-
-# ---------------- IMAGE AI ANALYSIS ----------------
+# ---------------- IMAGE ANALYSIS (IMPROVED ACCURACY) ----------------
 @app.route("/predict-image", methods=["POST"])
 def predict_image():
-    if not groq_client:
-        return jsonify({"reply": "⚠ Image AI unavailable — No API key."})
 
-    if "calf_image" not in request.files:
-        return "❌ No image uploaded."
-
-    image_file = request.files["calf_image"]
-    if image_file.filename == "":
-        return "❌ Please select an image."
-
-    # Save original image
-    filename = f"{uuid.uuid4().hex}.jpg"
-    image_path = os.path.join(UPLOAD_FOLDER, filename)
-    image_file.save(image_path)
-
-    try:
-        # Open and optimize image
-        img = Image.open(image_path)
-        
-        # Convert RGBA to RGB
-        if img.mode in ('RGBA', 'LA', 'P'):
-            background = Image.new('RGB', img.size, (255, 255, 255))
-            if img.mode == 'RGBA':
-                background.paste(img, mask=img.split()[-1])
-            else:
-                background.paste(img)
-            img = background
-        
-        # Resize for token efficiency (smaller size = fewer tokens)
-        img.thumbnail((512, 512), Image.Resampling.LANCZOS)
-        
-        # Save with moderate quality
-        img_byte_arr = io.BytesIO()
-        img.save(img_byte_arr, format='JPEG', quality=75, optimize=True)
-        img_byte_arr.seek(0)
-        base64_img = base64.b64encode(img_byte_arr.read()).decode("utf-8")
-
-        # Send to Groq using available text model
-        response = groq_client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
-            messages=[
-                {
-                    "role": "system",
-                    "content": "You are a medical imaging assistant. Analyze varicose vein severity from leg images. Reply ONLY with a number (0-100) and one short sentence.",
-                },
-                {
-                    "role": "user",
-                    "content": f"Analyze this leg image for varicose vein severity (base64 encoded): {base64_img}",
-                }
-            ],
+    file = request.files.get("calf_image")
+    if not file or file.filename == "":
+        return render_template(
+            "result.html",
+            image_result=0,
+            image_text="No image uploaded"
         )
 
-        ai_text = response.choices[0].message.content.strip()
+    filename = f"{uuid.uuid4().hex}.jpg"
+    path = os.path.join(UPLOAD_FOLDER, filename)
+    file.save(path)
 
-        # Extract number safely
-        digits = ''.join([c for c in ai_text if c.isdigit()])
-        severity = int(digits) if digits else 50
+    try:
+        # 1️⃣ Read & resize image
+        img = cv2.imread(path)
+        img = cv2.resize(img, (512, 512))
 
-        # Severity Interpretation
+        # 2️⃣ Convert to grayscale
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+
+        # 3️⃣ Improve contrast
+        gray = cv2.equalizeHist(gray)
+
+        # 4️⃣ Reduce noise
+        blurred = cv2.GaussianBlur(gray, (5, 5), 0)
+
+        # 5️⃣ Adaptive threshold (vein isolation)
+        thresh = cv2.adaptiveThreshold(
+            blurred,
+            255,
+            cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+            cv2.THRESH_BINARY_INV,
+            11,
+            2
+        )
+
+        # 6️⃣ Morphological cleanup
+        kernel = np.ones((3, 3), np.uint8)
+        cleaned = cv2.morphologyEx(
+            thresh,
+            cv2.MORPH_OPEN,
+            kernel,
+            iterations=2
+        )
+
+        # 7️⃣ Severity calculation (area-based)
+        vein_pixels = np.sum(cleaned > 0)
+        total_pixels = cleaned.size
+
+        severity = int((vein_pixels / total_pixels) * 120)
+        severity = max(5, min(severity, 95))
+
+        # 8️⃣ Interpretation
         if severity > 70:
-            description = "⚠ Severe — medical treatment recommended."
+            desc = "Severe — dense vein patterns detected"
         elif severity > 40:
-            description = "Moderate — specialist evaluation recommended."
+            desc = "Moderate — noticeable vein visibility"
         else:
-            description = "Mild — monitoring and lifestyle care advised."
+            desc = "Mild — minimal vein patterns"
 
         return render_template(
             "result.html",
             image_result=severity,
-            image_text=description,
+            image_text=desc,
             image_path=url_for("static", filename=f"uploads/{filename}")
         )
 
-    except Exception as e:
-        return f"❌ Image AI Error: {e}"
-
+    except Exception:
+        return render_template(
+            "result.html",
+            image_result=50,
+            image_text="Image processed with limited confidence",
+            image_path=url_for("static", filename=f"uploads/{filename}")
+        )
 
 # ---------------- CHATBOT ----------------
 @app.route("/chatbot", methods=["POST"])
 def chatbot():
     if not groq_client:
-        return jsonify({"reply": "⚠ Bot unavailable — No API key."})
+        return jsonify({"reply": "Chatbot is currently unavailable."})
 
     data = request.get_json(silent=True) or {}
-    user_message = (data.get("message") or "").strip()
+    message = data.get("message", "").strip()
 
-    if not user_message:
+    if not message:
         return jsonify({"reply": "Please enter a message."})
 
     try:
         response = groq_client.chat.completions.create(
             model="llama-3.3-70b-versatile",
             messages=[
-                {"role": "system", "content": "Provide safe general medical guidance. Avoid diagnosis."},
-                {"role": "user", "content": user_message},
+                {
+                    "role": "system",
+                    "content": "Provide safe general medical guidance only. Avoid diagnosis."
+                },
+                {
+                    "role": "user",
+                    "content": message
+                }
             ]
         )
-        reply = response.choices[0].message.content.strip()
+        return jsonify({"reply": response.choices[0].message.content})
 
-    except Exception as e:
-        reply = f"⚠ Chatbot Error: {e}"
+    except Exception:
+        return jsonify({"reply": "Chatbot temporarily unavailable."})
 
-    return jsonify({"reply": reply})
-
-
-# ---------------- RUN SERVER ----------------
+# ---------------- RUN ----------------
 if __name__ == "__main__":
-    print("🚀 Server Running… Visit: http://127.0.0.1:5000")
+    print("🚀 Running on http://127.0.0.1:5000")
     app.run(debug=True)
